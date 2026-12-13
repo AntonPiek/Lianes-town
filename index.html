@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#38b6e8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Liane's Town</title>
+<meta name="claude:search" content="A 3D town-life roleplay game for phone and computer. Walk into houses with furnished rooms and stairs, drive cars, bikes, hoverboards and a yacht, change your avatar, take a job, shop with play money and play with friends online. A sunny town with a hospital, school, pool, park and beach.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/",
+  "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm",
+  "livekit-client": "https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.esm.mjs"
+} }
+</script>
+</head>
+<body>
+<div id="start">
+  <div class="sun"></div>
+  <h1>Liane's Town</h1>
+  <p>Live your life in a sunny town. Walk into houses, drive cars, get a job, shop, and play with friends.</p>
+  <div id="loadbar"><i></i></div>
+  <div id="loadtxt">Building the town…</div>
+  <button id="play" disabled>Play</button>
+  <label id="roomwrap">Town code <input id="room" maxlength="20" placeholder="main" autocomplete="off"></label>
+  <small>Phone: stick on the left to walk, drag the right side to look. Computer: WASD, Shift runs, Space jumps, E does things, drag to look.</small>
+</div>
+
+<div id="hud" hidden>
+  <div id="top">
+    <button id="stats" aria-label="Players">
+      <b id="who">Liane</b>
+      <span><span id="job">No job</span> · <span id="money">$500</span></span>
+      <span><span id="clock">09:00</span> · <span id="online">Playing alone</span></span>
+    </button>
+    <div id="btns">
+      <button class="big" data-p="cars"><svg viewBox="0 0 24 24"><path fill="#ff4f9a" d="M5 11l2-5h10l2 5h1a1 1 0 011 1v4h-2a2 2 0 01-4 0H9a2 2 0 01-4 0H3v-4a1 1 0 011-1z"/><path fill="#bfe9ff" d="M8 7h3v4H7zM13 7h3l1.5 4H13z"/></svg>Cars</button>
+      <button class="big" data-p="houses"><svg viewBox="0 0 24 24"><path fill="#ffd23f" d="M3 11l9-8 9 8h-2v9H5v-9z"/><path fill="#ff4f9a" d="M10 14h4v6h-4z"/></svg>Houses</button>
+      <button class="big" data-p="avatar"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4" fill="#f2c39b"/><path fill="#7a4cff" d="M5 21c0-5 3-8 7-8s7 3 7 8z"/></svg>Avatar</button>
+      <button class="big" data-p="jobs"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2" fill="#1a9e4b"/><path fill="none" stroke="#2a1b3d" stroke-width="2" d="M9 7V5h6v2"/></svg>Jobs</button>
+      <button class="big" data-p="chat"><svg viewBox="0 0 24 24"><path fill="#38b6e8" d="M4 4h16a1 1 0 011 1v11a1 1 0 01-1 1H10l-5 4v-4H4a1 1 0 01-1-1V5a1 1 0 011-1z"/></svg>Chat</button>
+      <button class="big" data-p="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#c9a8ff"/><circle cx="12" cy="12" r="3" fill="#fff"/></svg>Settings</button>
+    </div>
+  </div>
+  <div id="where"></div>
+  <div id="toast"></div>
+  <div id="fade"></div>
+  <div id="prompt"></div>
+  <div id="task" hidden></div>
+  <button id="mic" hidden aria-label="Voice chat"><svg viewBox="0 0 24 24" width="26" height="26"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0012 0M12 17v4M9 21h6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>Voice</span></button>
+  <div id="chatlog"></div>
+  <form id="chatbar" hidden><input id="chatin" maxlength="120" placeholder="Say something nice…" autocomplete="off"><button>Send</button></form>
+  <div id="help">WASD walk · Shift run · Space jump · E get in, shop · F horn · drag to look · scroll to zoom</div>
+  <div id="touch">
+    <div id="stick"><div id="knob"></div></div>
+    <div id="tbtns"><button id="tRun">Run</button><button id="tJump">Jump</button><button id="tAct" class="wide">Get in</button></div>
+  </div>
+</div>
+<div id="panel"><div id="sheet" role="dialog"></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
