@@ -1,6 +1,6 @@
 // Gives a player a LiveKit voice token for their town. Players can only talk and listen in
 // rooms named "lianes-town-<town code>", and can only send audio.
-import { AccessToken } from 'npm:livekit-server-sdk@2.9.7';
+import { AccessToken, TrackSource } from 'npm:livekit-server-sdk@2.9.7';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -20,6 +20,6 @@ Deno.serve(async (req) => {
   const id = String(body.id || '');
   if (!/^[a-z0-9-]{1,20}$/.test(room) || !/^[a-z0-9]{4,16}$/.test(id)) return json({ error: 'bad room or id' }, 400);
   const at = new AccessToken(key, secret, { identity: id, name: String(body.name || 'Player').slice(0, 24), ttl: '4h' });
-  at.addGrant({ room: 'lianes-town-' + room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false, canPublishSources: ['microphone'] as never });
+  at.addGrant({ room: 'lianes-town-' + room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false, canPublishSources: [TrackSource.MICROPHONE] });
   return json({ token: await at.toJwt(), url });
 });
