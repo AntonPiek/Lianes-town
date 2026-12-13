@@ -102,12 +102,12 @@ export function animate(c, state, t, speed = 1) {
     const st = state.split(':')[1] || 'free', H = Math.PI / 2;
     lean = H; by = 1.12; bz = -.95; armZ = 0;
     if (st === 'free') {
-      const s = t * 4.2; aL = -s; aR = -s - Math.PI; // alternating windmill arms
+      const s = t * 4.2; aL = s; aR = s + Math.PI; // alternating windmill arms
       zL = Math.max(0, Math.sin(s)) * .35; zR = Math.max(0, Math.sin(s + Math.PI)) * .35;
       lA = Math.sin(t * 13) * .32; rA = -lA; roll = Math.sin(s) * .45;
       headY = Math.max(0, Math.sin(s * .5)) > .92 ? .9 : 0; // turn to breathe every other stroke
     } else if (st === 'back') {
-      const s = t * 3.8; aL = s; aR = s + Math.PI; turn = Math.PI;
+      const s = t * 3.8; aL = -s; aR = -s - Math.PI; turn = Math.PI;
       zL = Math.max(0, Math.sin(s)) * .3; zR = Math.max(0, Math.sin(s + Math.PI)) * .3;
       lA = Math.sin(t * 12) * .3; rA = -lA; roll = Math.sin(s) * .35; by = 1.15;
     } else if (st === 'breast') {
@@ -118,7 +118,7 @@ export function animate(c, state, t, speed = 1) {
       lA = rA = -kick * 1.1; lz = kick * .55;
       lean = H - pull * .35; headX = -pull * .5; by = 1.12 + pull * .12;
     } else { // butterfly: both arms together, dolphin kick, body waves
-      const s = t * 3.6; aL = aR = -s; zL = zR = Math.max(0, Math.sin(s)) * .45;
+      const s = t * 3.6; aL = aR = s; zL = zR = Math.max(0, Math.sin(s)) * .45;
       lA = rA = Math.sin(s * 2) * .5; lean = H + Math.sin(s * 2 + 1) * .18; by = 1.12 + Math.max(0, Math.sin(s + .6)) * .22; headX = -Math.max(0, Math.sin(s + .3)) * .5;
     }
   } else if (state === 'sit') { lA = rA = -1.45; aL = aR = -1.1; armZ = .02; by = -.85; }
@@ -128,6 +128,7 @@ export function animate(c, state, t, speed = 1) {
   else if (state === 'sweep') { const s = Math.sin(t * 5); aL = -.9 + s * .35; aR = -.7 + s * .35; armZ = -.25; lean = .15; }
   else if (state === 'read') { aL = aR = -1.25; armZ = -.25; headX = .35; }
   else if (state === 'cook') { const s = Math.sin(t * 6); aL = -1.1; aR = -1.2 + s * .3; armZ = -.15; headX = .3; }
+  else if (state === 'dive') { const k = Math.min(1, t); aL = aR = -3.05; zL = zR = .05; armZ = 0; lean = .2 + k * 1.5; lA = rA = k < .3 ? -.4 : 0; by = .2; }
   else if (state === 'spray') { const s = Math.sin(t * 14) * .05; aL = -1.35 + s; aR = -1.5 + s; armZ = -.3; lean = -.08; lA = -.2; }
   else if (state === 'climb') { const s = Math.sin(t * 6); aL = -2.6 + s * .4; aR = -2.6 - s * .4; lA = -.6 + s * .5; rA = -.6 - s * .5; }
   else if (state === 'wave') { aR = -2.8; zR = .4 + Math.sin(t * 10) * .4; }

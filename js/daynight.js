@@ -90,8 +90,9 @@ export function updateDayNight(hour, p, inside, vehicles, myRide, cam) {
   D.glow.emissiveIntensity = .9 + 1.6 * night;
   D.glass.forEach(m => { m.emissive.set('#ffc46b'); m.emissiveIntensity = on ? .55 : 0; });
   if (on) {
-    const near = D.lampSpots.map(l => [l, (l.x - p.x) ** 2 + (l.z - p.z) ** 2]).sort((x, y) => x[1] - y[1]).slice(0, D.lamps.length);
-    D.lamps.forEach((L, i) => { const l = near[i]; if (l) { L.position.set(l[0].x, l[0].y - .3, l[0].z); L.intensity = 70 * night; } });
+    const use = D.lamps.filter(L => L.visible);
+    const near = D.lampSpots.map(l => [l, (l.x - p.x) ** 2 + (l.z - p.z) ** 2]).sort((x, y) => x[1] - y[1]).slice(0, use.length);
+    use.forEach((L, i) => { const l = near[i]; if (l) { L.position.set(l[0].x, l[0].y - .3, l[0].z); L.intensity = 70 * night; } });
   } else D.lamps.forEach(L => L.intensity = 0);
   D.room.intensity = inside ? (on ? 9 : 2) : 0; D.room.position.set(p.x, p.y + 2.4, p.z);
   for (const v of vehicles) if (v.beam) v.beam.visible = on;
@@ -105,4 +106,11 @@ export function updateDayNight(hour, p, inside, vehicles, myRide, cam) {
 export function clockText(hour) {
   const h = Math.floor(hour) % 24, m = Math.floor((hour % 1) * 60);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+// fewer real lights = much faster on older phones (every light costs time on every pixel)
+export function setLightBudget(lamps, headlights) {
+  if (!D.lamps) return;
+  D.lamps.forEach((L, i) => L.visible = i < lamps);
+  D.head.visible = headlights;
 }

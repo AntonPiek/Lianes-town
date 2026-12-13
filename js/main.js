@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeTextures } from './tex.js';
 import { query, colliders, Builder } from './build.js';
 import { buildWorld, places, houses, SEA_X, POOL, lampSpots } from './world.js';
-import { initDayNight, updateDayNight, addBeam, clockText } from './daynight.js';
+import { initDayNight, updateDayNight, addBeam, clockText, setLightBudget } from './daynight.js';
 import { updateDoors, houseView, X, F } from './house.js';
 import { things, nearThing, setOpen, updateThings, LABEL } from './interact.js';
 import { npcs, spawnNPCs, nearNPC, updateNPCs, fact } from './npc.js';
@@ -32,7 +32,7 @@ export const G = {
 };
 try { Object.assign(G, JSON.parse(localStorage.getItem(SAVE) || '{}')); } catch (e) { }
 if (!G.owned) G.owned = G.house != null ? [G.house] : [];
-export function save() { try { localStorage.setItem(SAVE, JSON.stringify({ chars: G.chars, ci: G.ci, money: G.money, bag: G.bag, paints: G.paints, house: G.house, quality: G.quality, pet: G.pet, stroke: G.stroke, fpv: G.fpv, owned: G.owned, build: G.build, placed: G.placed, hour: G.hour, timeSpeed: G.timeSpeed })); } catch (e) { } }
+export function save() { try { localStorage.setItem(SAVE, JSON.stringify({ chars: G.chars, ci: G.ci, money: G.money, bag: G.bag, paints: G.paints, house: G.house, quality: G.quality, qPicked: G.qPicked, pet: G.pet, stroke: G.stroke, fpv: G.fpv, owned: G.owned, build: G.build, placed: G.placed, hour: G.hour, timeSpeed: G.timeSpeed })); } catch (e) { } }
 
 // ---------- renderer ----------
 const R = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -47,12 +47,27 @@ const sun = new THREE.DirectionalLight('#fff1d6', 2.6); sun.castShadow = true;
 Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
 sun.shadow.bias = -.0004; sun.shadow.normalBias = .03;
 S.add(sun, sun.target);
+// three graphics levels: high (sharp), low (smooth) and fast (for older phones)
+export const QUALITY = ['high', 'low', 'fast'];
 function applyQuality() {
-  const hi = G.quality === 'high';
-  R.setPixelRatio(Math.min(devicePixelRatio, hi ? 2 : 1.25));
-  sun.shadow.mapSize.set(hi ? 2048 : 1024, hi ? 2048 : 1024);
+  const q = QUALITY.includes(G.quality) ? G.quality : 'low';
+  R.setPixelRatio(Math.min(devicePixelRatio, q === 'high' ? 2 : q === 'low' ? 1.1 : .8));
+  sun.castShadow = q !== 'fast';
+  const ms = q === 'high' ? 2048 : 1024; sun.shadow.mapSize.set(ms, ms);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  setLightBudget(q === 'high' ? 4 : q === 'low' ? 2 : 0, q !== 'fast');
   resize();
+}
+// if the game runs slowly, drop the graphics level by itself (unless the player picked one in Settings)
+let fpsN = 0, fpsT = 0, fpsWait = 6;
+function watchSpeed(raw) {
+  if (G.qPicked || document.hidden || uiOpen) { fpsN = fpsT = 0; return; }
+  fpsWait -= raw; if (fpsWait > 0) return;
+  fpsN++; fpsT += raw;
+  if (fpsT < 4) return;
+  const fps = fpsN / fpsT; fpsN = fpsT = 0;
+  const i = QUALITY.indexOf(G.quality);
+  if (fps < 27 && i < QUALITY.length - 1) { G.quality = QUALITY[i + 1]; save(); applyQuality(); fpsWait = 3; toast('Made the graphics lighter so the game runs smoother'); }
 }
 function resize() { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize);
@@ -210,6 +225,28 @@ export function exitVehicle() {
   pl.y = Math.max(groundAt(pl.x, pl.z, 3), v.boat ? -1 : 0); pl.vy = 0;
   v.driver = null; v.spd = 0; pl.ride = null; me.g.visible = true;
 }
+// ---------- diving off the starting blocks ----------
+const BLOCKS = []; for (let i = 0; i < 10; i++) BLOCKS.push({ x: POOL.x0 + (i + .5) * (POOL.x1 - POOL.x0) / 10, z: POOL.z1 + .6 });
+let dive = null;
+function nearBlock() {
+  if (pl.ride || pl.hitch || pl.swim || dive) return null;
+  for (const b of BLOCKS) if (Math.abs(b.x - pl.x) < .9 && Math.abs(b.z - pl.z) < 1.2 && pl.y < 1.2) return b;
+  return null;
+}
+function startDive(b) { if (busy) endBusy(false); dive = { b, t: 0 }; pl.vy = 0; beep(660, .08, 'sine', .04); }
+const splashes = [];
+function splash(x, z) {
+  for (let i = 0; i < 18; i++) {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(.08, 6, 4), new THREE.MeshBasicMaterial({ color: '#dff6ff', transparent: true, opacity: .9 }));
+    const a = Math.random() * 6.3, sp = 1 + Math.random() * 2; d.position.set(x, .1, z); d.userData.v = new THREE.Vector3(Math.cos(a) * sp, 3 + Math.random() * 3, Math.sin(a) * sp); d.userData.life = 1;
+    S.add(d); splashes.push(d);
+  }
+  beep(180, .25, 'triangle', .06); setTimeout(() => beep(120, .3, 'triangle', .04), 60);
+}
+function updateSplashes(dt) {
+  for (let i = splashes.length - 1; i >= 0; i--) { const d = splashes[i]; d.userData.life -= dt; d.userData.v.y -= 12 * dt; d.position.addScaledVector(d.userData.v, dt); d.material.opacity = Math.max(0, d.userData.life); if (d.userData.life <= 0 || d.position.y < -.2) { S.remove(d); d.geometry.dispose(); splashes.splice(i, 1); } }
+}
+
 // ---------- riding along in a friend's vehicle ----------
 function nearRide() {
   if (pl.ride || pl.hitch) return null; let best = null, bd = 1e9;
@@ -252,6 +289,7 @@ function action() {
   if (pl.ride) return exitVehicle();
   const hp = nearHelper(pl); if (hp) return helpNeighbour(hp);
   if (pl.swim) { const k = Object.keys(STROKES); G.stroke = k[(k.indexOf(G.stroke) + 1) % k.length]; save(); toast('Swimming ' + STROKES[G.stroke]); return; }
+  const blk = nearBlock(); if (blk) return startDive(blk);
   const rd = nearRide(); if (rd) return hitch(rd);
   const v = nearVehicle(); if (v) return enter(v);
   const lf = nearLift(); if (lf && onLift) return onLift(lf, lifts.filter(l => l.b === lf.b));
@@ -508,7 +546,8 @@ function updateCamera(dt, inside) {
 let lastClock = '', last = 0, whereName = '', t0 = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+  const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now; const t = now / 1000;
+  if (raw > 0 && raw < 1) watchSpeed(raw);
   let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
   let s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x;
   if (uiOpen) f = s = 0;
@@ -516,7 +555,19 @@ function loop(now) {
   const running = run || keys.ShiftLeft || keys.ShiftRight;
   let animState = 'idle';
 
-  if (pl.hitch) {
+  let diveK = 0;
+  if (dive) {
+    // step up onto the block, crouch, then a long flat dive into the water
+    dive.t += dt; const b = dive.b, T = dive.t;
+    pl.face = Math.PI; me.g.rotation.y = pl.face;
+    if (T < .45) { pl.x = b.x; pl.z = b.z; pl.y = .7; diveK = 0; }
+    else {
+      const k = Math.min(1, (T - .45) / .75); diveK = k;
+      pl.x = b.x; pl.z = b.z - k * 4.6; pl.y = .7 + Math.sin(k * Math.PI) * .9 - k * 1.75;
+      if (k >= 1) { splash(pl.x, pl.z + .6); dive = null; pl.vy = 0; pl.swim = true; toast('Splash! Great dive!'); }
+    }
+    animState = 'dive';
+  } else if (pl.hitch) {
     const r = remote.get(pl.hitch.id), v = r && r.v;
     if (!v || !v.seats[pl.hitch.i]) unhitch('The driver got out, so you hopped off.');
     else {
@@ -587,7 +638,7 @@ function loop(now) {
     me.g.position.set(pl.x, pl.y, pl.z); me.g.rotation.y = pl.face;
   }
   if (busy && !pl.ride) { if (performance.now() / 1000 > busy.until) endBusy(true); else animState = busy.state; }
-  animate(me, animState, t);
+  animate(me, animState, animState === 'dive' ? diveK : t);
   if (meBubble && t > meBubble.bubbleT) { me.g.remove(meBubble.bubble); meBubble.bubble = null; meBubble = null; }
 
   // world updates
@@ -599,6 +650,7 @@ function loop(now) {
   const ct = clockText(G.hour); if (ct !== lastClock) { lastClock = ct; $('#clock').textContent = ct; if (ct.endsWith('0')) save(); }
   world.sea.material.normalMap.offset.set(t * .01, t * .006);
   updateRemote(dt, t);
+  updateSplashes(dt);
   updateVoice(pl, remote); { const mb = $('#mic'); mb.classList.toggle('talk', voice.mic && voice.speaking.has(net.id)); }
   updateAnimals(dt);
   updateThings(dt, t);
@@ -615,12 +667,13 @@ function loop(now) {
   let msg = ''; const tk = nearTask(pl), hp = !tk && nearHelper(pl);
   if (tk) msg = coarse ? `Tap ${tk.btn}` : `E: ${tk.btn}`;
   else if (hp) msg = `${coarse ? 'Tap Help' : 'E'}: ${helperLabel(hp)}`;
+  else if (nearBlock()) msg = `${coarse ? 'Tap Dive' : 'E'}: dive into the pool`;
   else if (pl.hitch) msg = coarse ? '' : `Riding with ${rideName(pl.hitch.id)} · E get out`;
   else if (nearRide()) msg = `${coarse ? 'Tap Hop in' : 'E'}: ride with ${rideName(nearRide().id)}`;
   else if (pl.ride) msg = coarse ? '' : `E get out · F horn${pl.ride.sirens.length ? ' / siren' : ''}`;
   else if (pl.swim) msg = `${STROKES[G.stroke]} · ${coarse ? 'tap Stroke' : 'E'} to change`; else { const v = nearVehicle(); if (v) msg = `${coarse ? 'Tap Get in' : 'E'}: drive the ${v.t.n}`; else if (nearLift()) msg = `${coarse ? 'Tap Lift' : 'E'}: take the lift`; else if (nearAnimal()) { const a = nearAnimal(); msg = `${coarse ? 'Tap Pet' : 'E'}: say hi to ${a.name}${a.mine ? ' (your ' + a.kind + ')' : ' the ' + a.kind}`; } else if (nearNPC(pl)) { const n = nearNPC(pl); msg = `${coarse ? 'Tap Talk' : 'E'}: talk to ${n.name} the ${n.R.title.toLowerCase()}`; } else if (nearThing(pl)) { const th = nearThing(pl); msg = `${coarse ? 'Tap Use' : 'E'}: ${LABEL[th.kind](th)}`; } else { const sh = nearShop(); if (sh) msg = `${coarse ? 'Tap Shop' : 'E'}: ${sh.shop === 'realestate' ? 'buy or sell houses' : sh.shop === 'hardware' ? 'buy furniture to build' : 'shop'} at ${sh.n}`; else if (nearAnimal(true)) msg = `${coarse ? 'Tap Pet' : 'E'}: play with ${nearAnimal(true).name}`; } }
   const pr = $('#prompt'); pr.style.display = msg ? 'block' : 'none'; if (pr.textContent !== msg) pr.textContent = msg;
-  const act = pl.hitch ? 'Get out' : tk ? tk.btn : hp ? 'Help' : nearRide() ? 'Hop in' : pl.ride ? 'Get out' : pl.swim ? 'Stroke' : nearVehicle() ? 'Get in' : nearLift() ? 'Lift' : nearAnimal() ? 'Pet' : nearNPC(pl) ? 'Talk' : nearThing(pl) ? 'Use' : nearShop() ? 'Shop' : nearAnimal(true) ? 'Pet' : 'Use';
+  const act = dive ? 'Dive' : nearBlock() ? 'Dive' : pl.hitch ? 'Get out' : tk ? tk.btn : hp ? 'Help' : nearRide() ? 'Hop in' : pl.ride ? 'Get out' : pl.swim ? 'Stroke' : nearVehicle() ? 'Get in' : nearLift() ? 'Lift' : nearAnimal() ? 'Pet' : nearNPC(pl) ? 'Talk' : nearThing(pl) ? 'Use' : nearShop() ? 'Shop' : nearAnimal(true) ? 'Pet' : 'Use';
   if ($('#tAct').textContent !== act) $('#tAct').textContent = act;
   if ($('#tJump').textContent !== (pl.ride ? 'Horn' : 'Jump')) $('#tJump').textContent = pl.ride ? 'Horn' : 'Jump';
 
@@ -689,6 +742,6 @@ async function start() {
     last = performance.now(); requestAnimationFrame(loop);
   };
 }
-window.LT = { things, npcs, useThing, G, animals, petAPI, colliders, get pl() { return pl; }, teleport, houses, places, vehicles, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set dist(v) { dist = v; } };
+window.LT = { get dive() { return dive; }, things, npcs, useThing, G, animals, petAPI, colliders, get pl() { return pl; }, teleport, houses, places, vehicles, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, set pitch(v) { pitch = v; }, set dist(v) { dist = v; } };
 start().catch(e => { console.error(e); $('#loadtxt').textContent = 'Something went wrong: ' + e.message; });
 export { me, pl, vehicles, remote };

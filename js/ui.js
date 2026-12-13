@@ -181,9 +181,9 @@ const P = {
       <h3>Players in town</h3><p>${esc(A.myName())} (you)${peers.map(p => ', ' + esc(p.info.name)).join('')}</p>
       <h3>Play with friends</h3><p>${A.net.online ? `Your town code is <b>${esc(A.net.room)}</b>. Friends type it on the start screen, or open this link:<br><code style="user-select:text;-webkit-user-select:text;word-break:break-all">${esc(link)}</code>` : 'You are playing offline right now. Reload the game to try to connect again.'}</p>
       ${A.net.online ? '<button class="chip" id="copy">Copy invite link</button>' : ''}
-      <h3>Graphics</h3><div class="chips"><button class="chip${G.quality === 'high' ? ' sel' : ''}" data-q="high">Sharp (needs a strong device)</button><button class="chip${G.quality === 'low' ? ' sel' : ''}" data-q="low">Smooth (faster)</button></div>
+      <h3>Graphics</h3><div class="chips"><button class="chip${G.quality === 'high' ? ' sel' : ''}" data-q="high">Sharp (strong devices)</button><button class="chip${G.quality === 'low' ? ' sel' : ''}" data-q="low">Smooth</button><button class="chip${G.quality === 'fast' ? ' sel' : ''}" data-q="fast">Fastest (older phones)</button></div><p style="font-size:13px;opacity:.75">${G.qPicked ? 'You picked this yourself.' : 'The game picks this by itself if your phone is slow.'}</p>
       <h3>Start over</h3><button class="chip" id="reset">Reset characters and money</button>`);
-    on('[data-q]', el => { G.quality = el.dataset.q; A.save(); A.applyQuality(); P.settings(); });
+    on('[data-q]', el => { G.quality = el.dataset.q; G.qPicked = true; A.save(); A.applyQuality(); P.settings(); });
     $('#tSlide').oninput = e => { G.hour = +e.target.value; $('#tShow').textContent = hh(G.hour); A.save(); };
     on('[data-h]', el => { G.hour = +el.dataset.h; A.save(); P.settings(); });
     on('[data-fp]', el => { G.fpv = el.dataset.fp === '1'; A.save(); P.settings(); });
