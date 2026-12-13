@@ -119,6 +119,10 @@ export function makeVehicle(t, color) {
     for (const s of [sx, -sx]) { mesh(new THREE.BoxGeometry(.5, .14, .5), M.seat, s, sy + .2, sz, g); mesh(new THREE.BoxGeometry(.5, .6, .12), M.seat, s, sy + .5, sz - .25, g); }
     const sw = mesh(new THREE.TorusGeometry(.17, .025, 6, 16), M.black, sx, sy + .55, sz + .55, g); sw.rotation.x = -.5;
     v.seat.set(sx, sy + .3, sz); v.sit = true; v.hide = !!t.cab && !t.open;
+    // passenger seats: next to the driver, then rows behind (lots on the bus)
+    v.seats = [new THREE.Vector3(-sx, sy + .3, sz)];
+    const rows = t.id === 'bus' ? 6 : t.id === 'limo' ? 3 : t.cab && !t.open && (t.L || 0) >= 4 ? 1 : 0;
+    for (let r = 1; r <= rows; r++) for (const s of [sx, -sx]) v.seats.push(new THREE.Vector3(s, sy + .3, sz - r * 1.15));
     // wheels
     const ax = L / 2 - Math.max(.75, L * .17);
     for (const [a, b] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) { const w = wheel(g, a * (W / 2 - .12), b * ax, wr); v.wheels.push(w); if (b > 0) v.front.push(w); }
@@ -189,6 +193,14 @@ export function makeVehicle(t, color) {
     v.seat.set(0, .7, -.4); v.sit = 'bike'; v.rad = .9; v.boat = true;
   }
   g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
+  if (!v.seats) { // passenger spots for bikes and boats
+    const k = t.kind;
+    v.seats = k === 'moto' ? [new THREE.Vector3(0, v.seat.y + .04, v.seat.z - .42)]
+      : k === 'jetski' ? [new THREE.Vector3(0, .72, -.92)]
+      : k === 'boat' ? [[-1, -1.6], [1, -1.6], [-1, -3.2], [1, -3.2], [0, 2.4], [-1, 3.4], [1, 3.4], [0, -4.4]].map(([x, z]) => new THREE.Vector3(x, 1.17, z))
+      : [];
+  }
+  v.seatPose = k => (v.t.kind === 'boat' ? 'stand' : v.sit === 'bike' || v.t.kind === 'moto' ? 'ride' : v.sit === true ? 'sit' : 'stand');
   return v;
 }
 

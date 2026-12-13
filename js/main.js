@@ -182,7 +182,7 @@ function jump() { if (pl.ride || !pl.onGround || pl.swim) return; pl.vy = 7.6; p
 function nearVehicle() {
   let best = null, bd = 1e9;
   for (const v of vehicles) {
-    if (v.driver && v.driver !== 'me') continue;
+    if ((v.driver && v.driver !== 'me') || v.takenBy) continue;
     const d = v.g.position.distanceTo(new THREE.Vector3(pl.x, pl.y, pl.z)) - v.rad;
     if (d < 2 && d < bd) { bd = d; best = v; }
   }
@@ -210,12 +210,49 @@ export function exitVehicle() {
   pl.y = Math.max(groundAt(pl.x, pl.z, 3), v.boat ? -1 : 0); pl.vy = 0;
   v.driver = null; v.spd = 0; pl.ride = null; me.g.visible = true;
 }
+// ---------- riding along in a friend's vehicle ----------
+function nearRide() {
+  if (pl.ride || pl.hitch) return null; let best = null, bd = 1e9;
+  for (const [id, r] of remote) {
+    if (!r.v || !r.v.seats.length) continue;
+    const d = Math.hypot(r.v.g.position.x - pl.x, r.v.g.position.z - pl.z) - r.v.rad;
+    if (d < (r.v.boat ? 3 : 2) && d < bd && Math.abs(r.v.g.position.y - pl.y) < 3) { bd = d; best = { id, r }; }
+  }
+  return best;
+}
+const rideName = id => net.peers.get(id)?.info?.name || 'your friend';
+function hitch(rd) {
+  const used = new Set([...net.peers.values()].filter(p => p.state.ps === rd.id).map(p => p.state.pi));
+  const i = rd.r.v.seats.findIndex((_, k) => !used.has(k));
+  if (i < 0) return toast(`The ${rd.r.v.t.n.toLowerCase()} is full!`);
+  if (busy) endBusy(false);
+  pl.hitch = { id: rd.id, i }; pl.swim = false; pl.vy = 0;
+  rd.r.v.g.add(me.g); me.g.position.copy(rd.r.v.seats[i]); me.g.rotation.set(0, 0, 0);
+  beep(520, .08, 'sine', .05); toast(`You hopped in with ${rideName(rd.id)}! ${coarse ? 'Tap Get out' : 'Press E'} to get off.`);
+}
+function unhitch(msg) {
+  const h = pl.hitch; if (!h) return; pl.hitch = null;
+  const v = remote.get(h.id)?.v;
+  S.attach(me.g); me.g.visible = true;
+  if (v && v.g.parent) {
+    for (const sd of [1, -1, 0]) {
+      const off = sd ? new THREE.Vector3(sd * ((v.wid || 1.4) / 2 + .7), 0, v.seats[h.i].z) : new THREE.Vector3(0, 0, -(v.len || 2) / 2 - .8);
+      const w = v.g.localToWorld(off);
+      if (!hitWalls({ x: w.x, z: w.z }, RAD, 0, 1.7) || sd === 0) { pl.x = w.x; pl.z = w.z; break; }
+    }
+  }
+  pl.y = Math.max(groundAt(pl.x, pl.z, 3), v && v.boat ? -1 : 0); pl.vy = 0;
+  me.g.rotation.set(0, pl.face, 0); me.g.position.set(pl.x, pl.y, pl.z);
+  if (msg) toast(msg); beep(420, .08, 'sine', .05);
+}
 function action() {
   if (uiOpen) return;
+  if (pl.hitch) return unhitch();
   if (doTask(pl)) return;
   if (pl.ride) return exitVehicle();
   const hp = nearHelper(pl); if (hp) return helpNeighbour(hp);
   if (pl.swim) { const k = Object.keys(STROKES); G.stroke = k[(k.indexOf(G.stroke) + 1) % k.length]; save(); toast('Swimming ' + STROKES[G.stroke]); return; }
+  const rd = nearRide(); if (rd) return hitch(rd);
   const v = nearVehicle(); if (v) return enter(v);
   const lf = nearLift(); if (lf && onLift) return onLift(lf, lifts.filter(l => l.b === lf.b));
   const an = nearAnimal(); if (an && onAnimal) return onAnimal(an);
@@ -224,7 +261,7 @@ function action() {
   const sh = nearShop(); if (sh && onShop) return onShop(sh.shop);
   const mp = nearAnimal(true); if (mp && onAnimal) onAnimal(mp);
 }
-export function teleport(p, y = 0) { if (pl.ride) exitVehicle(); pl.x = p.x; pl.z = p.z; pl.y = y; pl.vy = 0; }
+export function teleport(p, y = 0) { if (pl.hitch) unhitch(); if (pl.ride) exitVehicle(); pl.x = p.x; pl.z = p.z; pl.y = y; pl.vy = 0; }
 export function spawnForMe(t, color) {
   if (pl.ride) exitVehicle();
   if (t.kind === 'boat' || t.kind === 'jetski') {
@@ -406,6 +443,15 @@ function updateRemote(dt, t) {
       r.c.g.visible = !(r.v && r.v.hide);
       r.vk = vk;
     }
+    // hide my parked copy of a vehicle a friend is now driving, so there is only one
+    if (r.v) for (const lv of vehicles) if (!lv.driver && lv.t === r.v.t && Math.hypot(lv.g.position.x - r.x, lv.g.position.z - r.z) < 2.5) { lv.takenBy = id; lv.takenT = t; lv.g.visible = false; }
+    // a friend riding along in someone's vehicle
+    const hv = s.ps ? (s.ps === net.id ? pl.ride : remote.get(s.ps)?.v) : null;
+    if (hv && hv.seats[s.pi || 0]) {
+      if (r.c.g.parent !== hv.g) hv.g.add(r.c.g);
+      r.c.g.position.copy(hv.seats[s.pi || 0]); r.c.g.rotation.set(0, 0, 0); r.c.g.visible = !hv.hide; r.hitched = true;
+      animate(r.c, hv.seatPose(), t); if (r.bubble && t > r.bubbleT) { r.c.g.remove(r.bubble); r.bubble = null; } continue;
+    } else if (r.hitched) { S.attach(r.c.g); r.c.g.visible = true; r.hitched = false; }
     if (r.v) { r.v.g.position.set(r.x, r.y, r.z); r.v.g.rotation.y = r.f; r.v.spd = s.sp || 0; r.v.steer = s.st || 0; r.v.sirenOn = !!s.sr; animateVehicle(r.v, dt, t); }
     else { r.c.g.position.set(r.x, r.y, r.z); r.c.g.rotation.y = r.f; }
     animate(r.c, s.a || 'idle', t);
@@ -424,22 +470,22 @@ let meBubble = null;
 const ray = new THREE.Raycaster();
 // first person: look through your character's eyes when you are inside a house or building
 let fpOn = false;
-const fpWant = () => G.fpv && !pl.ride && !avatarView && !pl.swim;
+const fpWant = () => G.fpv && !pl.ride && !pl.hitch && !avatarView && !pl.swim;
 function updateCamera(dt, inside) {
   const fp = !!inside && fpWant();
   if (fp !== fpOn) { fpOn = fp; pitch = fp ? .32 : .45; }
-  if (!pl.ride) me.g.visible = !fp;
+  if (!pl.ride && !pl.hitch) me.g.visible = !fp;
   if (fp) {
     const eye = G.chars[G.ci].small ? 1.0 : 1.62, la = Math.max(-1.2, Math.min(1.2, -(pitch - .32) * 1.4));
     cam.position.set(pl.x + Math.sin(yaw) * .12, pl.y + eye, pl.z + Math.cos(yaw) * .12);
     cam.lookAt(cam.position.x + Math.sin(yaw) * Math.cos(la), cam.position.y + Math.sin(la), cam.position.z + Math.cos(yaw) * Math.cos(la));
     return;
   }
-  const v = pl.ride;
+  const v = pl.ride || (pl.hitch && remote.get(pl.hitch.id)?.v) || null;
   const tgt = new THREE.Vector3(pl.x, pl.y + (G.chars[G.ci].small ? 1 : 1.55), pl.z);
   if (v) { tgt.copy(v.g.position); tgt.y += v.boat ? 2.5 : 1.4; }
   // follow the car's heading when not dragging
-  if (v && performance.now() - camDragT > 1200) { const d = (v.h - yaw + Math.PI * 3) % (Math.PI * 2) - Math.PI; yaw += d * Math.min(1, dt * 2.5); }
+  if (v && performance.now() - camDragT > 1200) { const d = (v.g.rotation.y - yaw + Math.PI * 3) % (Math.PI * 2) - Math.PI; yaw += d * Math.min(1, dt * 2.5); }
   let d = v ? dist + (v.len || 2) * .7 : dist, p = pitch;
   if (avatarView) { yaw = pl.face + Math.PI; d = G.chars[G.ci].small ? 2.2 : 3.4; p = .12; tgt.x += -Math.cos(yaw) * (innerWidth > 700 ? .9 : .75); tgt.z += Math.sin(yaw) * (innerWidth > 700 ? .9 : .75); tgt.y -= .25; }
   if (inside) { d = Math.min(d, 9); p = Math.max(p, .95); }
@@ -470,7 +516,16 @@ function loop(now) {
   const running = run || keys.ShiftLeft || keys.ShiftRight;
   let animState = 'idle';
 
-  if (pl.ride) {
+  if (pl.hitch) {
+    const r = remote.get(pl.hitch.id), v = r && r.v;
+    if (!v || !v.seats[pl.hitch.i]) unhitch('The driver got out, so you hopped off.');
+    else {
+      if (me.g.parent !== v.g) v.g.add(me.g);
+      me.g.position.copy(v.seats[pl.hitch.i]); me.g.rotation.set(0, 0, 0);
+      const w = v.g.localToWorld(v.seats[pl.hitch.i].clone()); pl.x = w.x; pl.z = w.z; pl.y = v.g.position.y; pl.face = v.g.rotation.y;
+      animState = v.seatPose(); me.g.visible = !v.hide || inCarView;
+    }
+  } else if (pl.ride) {
     const v = pl.ride, T = v.t, max = T.max * (running ? 1 : .8);
     v.spd += f * T.acc * dt;
     if (!f || Math.sign(f) !== Math.sign(v.spd)) v.spd *= 1 - (f ? 2.5 : .9) * dt;
@@ -547,6 +602,7 @@ function loop(now) {
   updateVoice(pl, remote); { const mb = $('#mic'); mb.classList.toggle('talk', voice.mic && voice.speaking.has(net.id)); }
   updateAnimals(dt);
   updateThings(dt, t);
+  for (const v of vehicles) if (v.takenBy && t - v.takenT > .6) { v.takenBy = null; v.g.visible = true; }
   for (const v of vehicles) if (v.boat && v !== pl.ride) { v.g.position.y = (v.t.kind === 'boat' ? .5 : -.02) + Math.sin(t * 1.6 + v.g.position.z) * .06; v.g.rotation.z = Math.sin(t * 1.2 + v.g.position.z) * .02; }
   updateNPCs(dt, t, pl);
 
@@ -559,10 +615,12 @@ function loop(now) {
   let msg = ''; const tk = nearTask(pl), hp = !tk && nearHelper(pl);
   if (tk) msg = coarse ? `Tap ${tk.btn}` : `E: ${tk.btn}`;
   else if (hp) msg = `${coarse ? 'Tap Help' : 'E'}: ${helperLabel(hp)}`;
+  else if (pl.hitch) msg = coarse ? '' : `Riding with ${rideName(pl.hitch.id)} · E get out`;
+  else if (nearRide()) msg = `${coarse ? 'Tap Hop in' : 'E'}: ride with ${rideName(nearRide().id)}`;
   else if (pl.ride) msg = coarse ? '' : `E get out · F horn${pl.ride.sirens.length ? ' / siren' : ''}`;
   else if (pl.swim) msg = `${STROKES[G.stroke]} · ${coarse ? 'tap Stroke' : 'E'} to change`; else { const v = nearVehicle(); if (v) msg = `${coarse ? 'Tap Get in' : 'E'}: drive the ${v.t.n}`; else if (nearLift()) msg = `${coarse ? 'Tap Lift' : 'E'}: take the lift`; else if (nearAnimal()) { const a = nearAnimal(); msg = `${coarse ? 'Tap Pet' : 'E'}: say hi to ${a.name}${a.mine ? ' (your ' + a.kind + ')' : ' the ' + a.kind}`; } else if (nearNPC(pl)) { const n = nearNPC(pl); msg = `${coarse ? 'Tap Talk' : 'E'}: talk to ${n.name} the ${n.R.title.toLowerCase()}`; } else if (nearThing(pl)) { const th = nearThing(pl); msg = `${coarse ? 'Tap Use' : 'E'}: ${LABEL[th.kind](th)}`; } else { const sh = nearShop(); if (sh) msg = `${coarse ? 'Tap Shop' : 'E'}: ${sh.shop === 'realestate' ? 'buy or sell houses' : sh.shop === 'hardware' ? 'buy furniture to build' : 'shop'} at ${sh.n}`; else if (nearAnimal(true)) msg = `${coarse ? 'Tap Pet' : 'E'}: play with ${nearAnimal(true).name}`; } }
   const pr = $('#prompt'); pr.style.display = msg ? 'block' : 'none'; if (pr.textContent !== msg) pr.textContent = msg;
-  const act = tk ? tk.btn : hp ? 'Help' : pl.ride ? 'Get out' : pl.swim ? 'Stroke' : nearVehicle() ? 'Get in' : nearLift() ? 'Lift' : nearAnimal() ? 'Pet' : nearNPC(pl) ? 'Talk' : nearThing(pl) ? 'Use' : nearShop() ? 'Shop' : nearAnimal(true) ? 'Pet' : 'Use';
+  const act = pl.hitch ? 'Get out' : tk ? tk.btn : hp ? 'Help' : nearRide() ? 'Hop in' : pl.ride ? 'Get out' : pl.swim ? 'Stroke' : nearVehicle() ? 'Get in' : nearLift() ? 'Lift' : nearAnimal() ? 'Pet' : nearNPC(pl) ? 'Talk' : nearThing(pl) ? 'Use' : nearShop() ? 'Shop' : nearAnimal(true) ? 'Pet' : 'Use';
   if ($('#tAct').textContent !== act) $('#tAct').textContent = act;
   if ($('#tJump').textContent !== (pl.ride ? 'Horn' : 'Jump')) $('#tJump').textContent = pl.ride ? 'Horn' : 'Jump';
 
@@ -570,7 +628,7 @@ function loop(now) {
 
   // multiplayer
   const v = pl.ride;
-  sendState({ x: +pl.x.toFixed(2), y: +pl.y.toFixed(2), z: +pl.z.toFixed(2), f: +(v ? v.h : pl.face).toFixed(2), a: animState, v: v ? v.t.id : 0, vc: v ? v.color : 0, sp: v ? +v.spd.toFixed(1) : 0, st: v ? +v.steer.toFixed(2) : 0, sr: v && v.sirenOn ? 1 : 0 });
+  sendState({ x: +pl.x.toFixed(2), y: +pl.y.toFixed(2), z: +pl.z.toFixed(2), f: +(v ? v.h : pl.face).toFixed(2), a: animState, ps: pl.hitch ? pl.hitch.id : 0, pi: pl.hitch ? pl.hitch.i : 0, v: v ? v.t.id : 0, vc: v ? v.color : 0, sp: v ? +v.spd.toFixed(1) : 0, st: v ? +v.steer.toFixed(2) : 0, sr: v && v.sirenOn ? 1 : 0 });
 
   R.render(S, cam);
 }

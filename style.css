@@ -90,6 +90,6 @@ input{font:inherit;font-size:16px;user-select:text;-webkit-user-select:text}
 #task .tdist{margin-top:4px;font-weight:700;color:var(--pink);display:flex;align-items:center;gap:6px}
 #task .tdist i{display:inline-block;font-style:normal;font-size:18px;color:var(--ink)}
 @media (max-height:500px){#task{top:84px;font-size:12px;padding:5px 9px}}
-#mic{position:absolute;left:calc(12px + env(safe-area-inset-left));top:50%;transform:translateY(-50%);width:64px;height:64px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:var(--ink);box-shadow:0 4px 0 rgba(0,0,0,.15);display:flex;flex-direction:column;align-items:center;justify-content:center;font:600 11px Fredoka,sans-serif;gap:1px}
+#mic{position:absolute;right:calc(14px + env(safe-area-inset-right));top:40%;transform:translateY(-50%);width:64px;height:64px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:var(--ink);box-shadow:0 4px 0 rgba(0,0,0,.15);display:flex;flex-direction:column;align-items:center;justify-content:center;font:600 11px Fredoka,sans-serif;gap:1px}
 #mic.on{background:#1a9e4b;color:#fff}#mic.muted{background:#ffd23f}#mic.talk{box-shadow:0 0 0 5px rgba(26,158,75,.45),0 4px 0 rgba(0,0,0,.15)}
-@media (max-height:500px){#mic{width:54px;height:54px;top:42%}}
+@media (max-height:500px){#mic{width:52px;height:52px;top:37%}}
