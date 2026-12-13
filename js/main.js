@@ -384,7 +384,7 @@ function syncPeers() {
   for (const [id, p] of net.peers) {
     let r = remote.get(id);
     if (p.gone) { if (r) { S.remove(r.c.g); if (r.v) S.remove(r.v.g); if (r.pet) S.remove(r.pet.g); remote.delete(id); } net.peers.delete(id); continue; }
-    if (!r && p.info.look) { const c = makeChar(p.info.look); S.add(c.g); r = { c, x: p.state.x || 0, y: p.state.y || 0, z: p.state.z || 0, f: 0, v: null, vk: '' }; remote.set(id, r); }
+    if (!r && (p.info.look || p.state.x != null)) { const c = makeChar(p.info.look || { name: 'Player', skin: 1, hair: 0, style: 0, shirt: 4, pants: 5, shoes: 12 }); S.add(c.g); r = { c, x: p.state.x || 0, y: p.state.y || 0, z: p.state.z || 0, f: 0, v: null, vk: '' }; remote.set(id, r); }
     if (!r) continue;
     if (p.info.look && JSON.stringify(p.info.look) !== JSON.stringify(r.c.look)) setLook(r.c, p.info.look);
     const pk = p.info.pet ? p.info.pet.kind + p.info.pet.c + p.info.pet.name : '';
@@ -606,6 +606,7 @@ async function start() {
   initUI({ fact, setAnimalHandler, petAPI, setNPCHandler, placeItem, placedNear, pickUp, ownHouseAt: () => ownHouseAt(pl), buyHouse, sellHouse, doWave: () => doBusy('wave', 1.6), fx: (p) => heartList.push(...hearts(S, p)), beep, setLiftHandler, avatarCam, G, save, restyle, teleport, spawnForMe, setUIOpen, setShopHandler, net, sendChat: text => { const m = sendChat(G.chars[G.ci].name, text); addChatLine(m); chatBubble(net.id, m.text); }, applyQuality, houses, places, myName: () => G.chars[G.ci].name });
   net.onChat = m => { addChatLine(m); chatBubble(m.id, m.text); beep(660, .06, 'sine', .03); };
   net.onPeers = syncPeers;
+  net.onStatus = ok => { refreshHUD(); $('#mic').hidden = !ok; };
   // voice chat: first tap joins and turns the mic on; then taps mute and unmute
   $('#mic').onclick = async () => {
     const mb = $('#mic'), lbl = mb.querySelector('span');
