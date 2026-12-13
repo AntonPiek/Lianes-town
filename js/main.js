@@ -741,7 +741,7 @@ async function start() {
       lbl.textContent = '…';
       if (!await joinVoice(net.room, net.id, G.chars[G.ci].name)) { lbl.textContent = 'Voice'; return toast(voice.error === 'Voice is not set up yet' ? 'Voice chat is not set up yet' : 'Could not start voice chat'); }
       await setMic(true);
-      toast(voice.mic ? 'Voice on! Players near you can hear you.' : 'Voice on, but the microphone is blocked. You can still listen.');
+      toast(voice.mic ? 'Voice on! Everyone in your town can hear you.' : 'Voice on, but the microphone is blocked. You can still listen.');
     } else { await setMic(!voice.mic); toast(voice.mic ? 'Microphone on' : 'Microphone muted. You can still hear others.'); }
     mb.classList.toggle('on', voice.mic); mb.classList.toggle('muted', voice.on && !voice.mic); lbl.textContent = voice.mic ? 'Talking' : voice.on ? 'Muted' : 'Voice';
   };

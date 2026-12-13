@@ -93,3 +93,32 @@ input{font:inherit;font-size:16px;user-select:text;-webkit-user-select:text}
 #mic{position:absolute;right:calc(14px + env(safe-area-inset-right));top:40%;transform:translateY(-50%);width:64px;height:64px;border-radius:50%;border:0;background:rgba(255,255,255,.92);color:var(--ink);box-shadow:0 4px 0 rgba(0,0,0,.15);display:flex;flex-direction:column;align-items:center;justify-content:center;font:600 11px Fredoka,sans-serif;gap:1px}
 #mic.on{background:#1a9e4b;color:#fff}#mic.muted{background:#ffd23f}#mic.talk{box-shadow:0 0 0 5px rgba(26,158,75,.45),0 4px 0 rgba(0,0,0,.15)}
 @media (max-height:500px){#mic{width:52px;height:52px;top:37%}}
+
+/* ---------- layout: nothing may overlap, on any screen ---------- */
+/* left column: stats, then the task box under it */
+#task{top:calc(90px + env(safe-area-inset-top))}
+/* messages sit in the space right of the left column, never over the task box or the character */
+#where,#toast{left:calc(min(270px,40vw) + 24px + env(safe-area-inset-left));right:calc(86px + env(safe-area-inset-right));transform:none;width:auto;max-width:none;text-align:center;white-space:normal;margin:0 auto}
+#where{top:70px;justify-self:center;width:fit-content;margin-left:auto;margin-right:auto}
+#toast{top:104px;width:fit-content;margin-left:auto;margin-right:auto;font-size:15px;line-height:1.25;padding:7px 16px;border-radius:18px}
+/* the prompt: low down, between the joystick and the buttons, so it never covers your character */
+#prompt{bottom:calc(56px + env(safe-area-inset-bottom));white-space:normal;text-align:center;max-width:min(520px,calc(100vw - 40px));font-size:15px;line-height:1.25;border-radius:20px}
+.coarse #prompt{bottom:calc(14px + env(safe-area-inset-bottom));max-width:calc(100vw - 380px);font-size:14px;padding:7px 14px}
+.coarse #chatlog{bottom:calc(178px + env(safe-area-inset-bottom));width:min(300px,40vw)}
+@media (max-height:500px){
+  #task{top:calc(88px + env(safe-area-inset-top))}
+  #where{top:66px}#toast{top:98px;font-size:13px}
+}
+/* portrait phones: buttons go in a full row under the name box */
+@media (orientation:portrait) and (max-width:600px){
+  #top{flex-direction:column;align-items:stretch}
+  #btns{justify-content:space-between;gap:4px;flex-wrap:nowrap}
+  .big{width:calc((100vw - 50px) / 6);height:54px;font-size:11px}.big svg{width:22px;height:22px}
+  #task{top:calc(154px + env(safe-area-inset-top));max-width:calc(100vw - 20px);right:auto}
+  #where,#toast{left:10px;right:10px}
+  #where{top:calc(262px + env(safe-area-inset-top));bottom:auto}
+  #toast{top:calc(298px + env(safe-area-inset-top));bottom:auto}
+  .coarse #prompt{bottom:calc(178px + env(safe-area-inset-bottom));max-width:calc(100vw - 40px)}
+  .coarse #chatlog{bottom:calc(414px + env(safe-area-inset-bottom));width:calc(100vw - 100px)}
+  #mic{top:auto;bottom:calc(228px + env(safe-area-inset-bottom));transform:none;width:58px;height:58px}
+}

@@ -1,7 +1,5 @@
-// Proximity voice chat with LiveKit. You hear players near you; the further away they are,
-// the quieter they get, and past 30 m you can't hear them. Tokens come from a Supabase Edge Function.
+// Voice chat with LiveKit: everyone in the same town hears each other, anywhere on the map. Tokens come from a Supabase Edge Function.
 const TOKEN_URL = 'https://ijesdwkjeddqfendieih.supabase.co/functions/v1/livekit-token';
-const NEAR = 4, FAR = 30;
 
 export const voice = { on: false, mic: false, busy: false, room: null, speaking: new Set(), error: '' };
 const audios = new Map(); // player id -> <audio>
@@ -40,9 +38,6 @@ export function leaveVoice() { if (voice.room) voice.room.disconnect(); voice.ro
 export function updateVoice(me, players) {
   if (!voice.on) return;
   for (const [id, el] of audios) {
-    const p = players.get(id);
-    if (!p) { el.volume = 0; continue; }
-    const d = Math.hypot(p.x - me.x, p.z - me.z, (p.y - me.y) * 2);
-    el.volume = d <= NEAR ? 1 : d >= FAR ? 0 : Math.pow(1 - (d - NEAR) / (FAR - NEAR), 1.6);
+    el.volume = 1; // everyone in the town hears everyone, wherever they are
   }
 }
