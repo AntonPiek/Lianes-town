@@ -28,11 +28,11 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(
 const SAVE = 'lianes-town-v2';
 export const G = {
   chars: DEFAULT_CHARS.map(c => ({ ...c })), ci: 0, money: 500, bag: [], paints: [], house: null,
-  quality: coarse ? 'low' : 'high', hour: 9, timeSpeed: 'normal', stroke: 'free', fpv: true, owned: null, build: {}, placed: [],
+  quality: coarse ? 'low' : 'high', battery: coarse, hour: 9, timeSpeed: 'normal', stroke: 'free', fpv: true, owned: null, build: {}, placed: [],
 };
 try { Object.assign(G, JSON.parse(localStorage.getItem(SAVE) || '{}')); } catch (e) { }
 if (!G.owned) G.owned = G.house != null ? [G.house] : [];
-export function save() { try { localStorage.setItem(SAVE, JSON.stringify({ chars: G.chars, ci: G.ci, money: G.money, bag: G.bag, paints: G.paints, house: G.house, quality: G.quality, qPicked: G.qPicked, pet: G.pet, stroke: G.stroke, fpv: G.fpv, owned: G.owned, build: G.build, placed: G.placed, hour: G.hour, timeSpeed: G.timeSpeed })); } catch (e) { } }
+export function save() { try { localStorage.setItem(SAVE, JSON.stringify({ chars: G.chars, ci: G.ci, money: G.money, bag: G.bag, paints: G.paints, house: G.house, quality: G.quality, qPicked: G.qPicked, battery: G.battery, pet: G.pet, stroke: G.stroke, fpv: G.fpv, owned: G.owned, build: G.build, placed: G.placed, hour: G.hour, timeSpeed: G.timeSpeed })); } catch (e) { } }
 
 // ---------- renderer ----------
 const R = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -67,7 +67,7 @@ function watchSpeed(raw) {
   if (fpsT < 4) return;
   const fps = fpsN / fpsT; fpsN = fpsT = 0;
   const i = QUALITY.indexOf(G.quality);
-  if (fps < 27 && i < QUALITY.length - 1) { G.quality = QUALITY[i + 1]; save(); applyQuality(); fpsWait = 3; toast('Made the graphics lighter so the game runs smoother'); }
+  if (fps < (G.battery ? 22 : 27) && i < QUALITY.length - 1) { G.quality = QUALITY[i + 1]; save(); applyQuality(); fpsWait = 3; toast('Made the graphics lighter so the game runs smoother'); }
 }
 function resize() { R.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize);
@@ -471,8 +471,13 @@ function syncPeers() {
 function updateRemote(dt, t) {
   for (const [id, r] of remote) {
     const s = net.peers.get(id)?.state; if (!s || s.x == null) continue;
-    const k = Math.min(1, dt * 10);
-    r.x += (s.x - r.x) * k; r.y += (s.y - r.y) * k; r.z += (s.z - r.z) * k;
+    // updates arrive ~10 times a second: guess where a moving vehicle is now, then glide there smoothly
+    const age = Math.min(.4, (performance.now() - (net.peers.get(id)?.t || 0)) / 1000);
+    let tx = s.x, tz = s.z;
+    if (s.v && s.sp) { tx += Math.sin(s.f) * s.sp * age; tz += Math.cos(s.f) * s.sp * age; }
+    const jump = Math.hypot(tx - r.x, tz - r.z) > 25; // teleported: don't slide across town
+    const k = jump ? 1 : 1 - Math.exp(-dt * (s.v ? 14 : 10));
+    r.x += (tx - r.x) * k; r.y += (s.y - r.y) * k; r.z += (tz - r.z) * k;
     let df = (s.f - r.f + Math.PI * 3) % (Math.PI * 2) - Math.PI; r.f += df * k;
     const vk = s.v ? s.v + '|' + s.vc : '';
     if (vk !== r.vk) {
@@ -544,10 +549,20 @@ function updateCamera(dt, inside) {
 
 // ---------- the main loop ----------
 let lastClock = '', last = 0, whereName = '', t0 = 0;
+// battery saver: draw at most 30 frames a second, and only 12 when nobody has touched anything for a while
+let lastInput = 0;
+for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel']) addEventListener(ev, () => lastInput = performance.now(), { passive: true, capture: true });
+function frameGap(now) {
+  if (!G.battery) return 0;
+  const still = now - lastInput > 12000 && !pl.ride && !pl.hitch && !dive && !busy && !net.peers.size;
+  return still ? 1000 / 12 : 1000 / 30;
+}
 function loop(now) {
   requestAnimationFrame(loop);
+  const gap = frameGap(now);
+  if (gap && now - last < gap - 3) return;
   const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now; const t = now / 1000;
-  if (raw > 0 && raw < 1) watchSpeed(raw);
+  if (raw > 0 && raw < 1 && gap < 50) watchSpeed(raw);
   let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
   let s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x;
   if (uiOpen) f = s = 0;
@@ -555,6 +570,7 @@ function loop(now) {
   const running = run || keys.ShiftLeft || keys.ShiftRight;
   let animState = 'idle';
 
+  updateRemote(dt, t);
   let diveK = 0;
   if (dive) {
     // step up onto the block, crouch, then a long flat dive into the water
@@ -649,7 +665,6 @@ function loop(now) {
   updateDayNight(G.hour, pl, inside, vehicles, pl.ride, cam);
   const ct = clockText(G.hour); if (ct !== lastClock) { lastClock = ct; $('#clock').textContent = ct; if (ct.endsWith('0')) save(); }
   world.sea.material.normalMap.offset.set(t * .01, t * .006);
-  updateRemote(dt, t);
   updateSplashes(dt);
   updateVoice(pl, remote); { const mb = $('#mic'); mb.classList.toggle('talk', voice.mic && voice.speaking.has(net.id)); }
   updateAnimals(dt);
